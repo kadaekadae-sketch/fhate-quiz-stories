@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="uk" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>F.HATE — Вгадай пісню</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=IBM+Plex+Mono:wght@400;500&subset=cyrillic,latin&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<button id="theme" class="theme" aria-label="Змінити тему">◐</button>
+
+<main>
+  <!-- СТАРТ -->
+  <section id="s-start" class="screen on">
+    <img class="logo big" id="logoBig" src="img/logo-white.png" alt="F.HATE">
+    <h1 class="glitch" data-t="ВГАДАЙ ПІСНЮ">ВГАДАЙ ПІСНЮ</h1>
+    <p class="lead">Чуєш уривок — обираєш назву. Чим швидше, тим більше балів. Серія правильних відповідей множить результат.</p>
+    <button id="play" class="btn main">Грати</button>
+    <p id="best" class="small"></p>
+    <p id="err" class="error" hidden></p>
+  </section>
+
+  <!-- ГРА -->
+  <section id="s-game" class="screen">
+    <header class="hud">
+      <span id="hRound">1/10</span>
+      <img class="logo mini" id="logoMini" src="img/logo-white.png" alt="F.HATE">
+      <span id="hScore">0</span>
+    </header>
+    <div class="clock"><div class="timer"><i id="bar"></i></div><b id="secs">20</b></div>
+    <div class="deck">
+      <div class="eqwrap"><canvas id="eq" aria-hidden="true"></canvas></div>
+      <div class="player">
+        <button id="replay" class="btn ghost" aria-label="Послухати ще раз">⟲ ще раз</button>
+      </div>
+    </div>
+    <div id="opts" class="opts"></div>
+    <div id="reveal" class="reveal" role="status" aria-live="polite" hidden>
+      <img id="cover" alt="">
+      <div class="rtext">
+        <div id="verdict" class="verdict"></div>
+        <div id="rtitle" class="rtitle"></div>
+        <div id="gain" class="small"></div>
+      </div>
+      <button id="next" class="btn main">Далі</button>
+    </div>
+    <audio id="audio" preload="auto"></audio>
+  </section>
+
+  <!-- ФІНАЛ -->
+  <section id="s-end" class="screen">
+    <img class="logo big" id="logoEnd" src="img/logo-white.png" alt="F.HATE">
+    <h2 id="endRank" class="glitch"></h2>
+    <div class="final"><span id="endScore">0</span><small>балів</small></div>
+    <p id="endText" class="lead"></p>
+    <button id="share" class="btn main" disabled>Поділитися в сторіс</button>
+    <button id="again" class="btn main">Ще раз</button>
+    <a class="btn link" href="https://music.youtube.com/channel/UCGS-OhCAEwZH-zS0TZMOKBw" target="_blank" rel="noopener noreferrer">Слухати на YouTube Music ↗</a>
+  </section>
+</main>
+<div id="story" class="story" role="dialog" aria-label="Картка для сторіс" hidden>
+  <img id="storyImg" alt="Твій результат">
+  <p>Затисни картинку → «Зберегти у Фото», потім додай її в сторіс.</p>
+  <div><a id="save" class="btn link" download="fhate-story.jpg">Завантажити</a><button id="close" class="btn ghost">Закрити</button></div>
+</div>
+<div id="dim" class="dim" hidden></div>
+<div id="streak" class="streak" aria-live="polite" hidden></div>
+<script src="story.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
