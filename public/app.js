@@ -31,28 +31,45 @@
 
   const beep = (f, d, type = 'square') => { try { sfx = sfx || new (window.AudioContext || window.webkitAudioContext)(); const o = sfx.createOscillator(), g = sfx.createGain(); o.type = type; o.frequency.value = f; g.gain.value = .08; g.gain.exponentialRampToValueAtTime(.0001, sfx.currentTime + d); o.connect(g).connect(sfx.destination); o.start(); o.stop(sfx.currentTime + d); } catch {} };
   const WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
-  const unlock = () => { try { audio.src = WAV; audio.play().catch(() => {}); sfx = sfx || new (window.AudioContext || window.webkitAudioContext)(); sfx.resume(); hookAnalyser(); } catch {} };
+  const unlock = () => { try { audio.src = WAV; audio.play().catch(() => {}); sfx = sfx || new (window.AudioContext || window.webkitAudioContext)(); sfx.resume(); } catch {} };
 
-  // ---- еквалайзер: стримані тонкі стовпчики під реальний спектр (iPhone — ритмічна імітація) ----
-  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  let an = null, fftData = null, realOK = !IOS, deadFrames = 0, eqRaf = null, fgCol = '#fff', colT = 99;
-  const NB = 32, EDGES = Array.from({ length: NB + 1 }, (_, k) => Math.round(2 * Math.pow(150, k / NB))); // з 2-го біна: без різкого саббасу
+  // ---- еквалайзер: спектр рахуємо з декодованого файлу за позицією плеєра (працює і на iPhone, звук не перехоплюється) ----
+  const NB = 32, N = 1024, EDGES = Array.from({ length: NB + 1 }, (_, k) => Math.round(2 * Math.pow(150, k / NB))); // з 2-го біна: без різкого саббасу
   for (let k = 1; k < EDGES.length; k++) if (EDGES[k] <= EDGES[k - 1]) EDGES[k] = EDGES[k - 1] + 1;
-  const bars = new Array(NB).fill(0);
-  function hookAnalyser() {
-    if (an || !realOK || !sfx) return;
+  const bars = new Array(NB).fill(0), mags = new Float32Array(N / 2), re = new Float32Array(N), im = new Float32Array(N);
+  const WIN = Float32Array.from({ length: N }, (_, i) => .42 - .5 * Math.cos(2 * Math.PI * i / N) + .08 * Math.cos(4 * Math.PI * i / N));
+  let eqRaf = null, fgCol = '#fff', colT = 99, pcm = null, rate = 44100, pcmJob = 0;
+  async function loadSpectrum(src) {
+    const job = ++pcmJob; pcm = null; mags.fill(0);
     try {
-      const src = sfx.createMediaElementSource(audio); an = sfx.createAnalyser();
-      an.fftSize = 1024; an.smoothingTimeConstant = .75; fftData = new Uint8Array(an.frequencyBinCount);
-      src.connect(an); an.connect(sfx.destination);
-    } catch { realOK = false; an = null; }
+      const data = await (await fetch(src)).arrayBuffer();
+      const buf = await new Promise((res, rej) => sfx.decodeAudioData(data, res, rej));
+      if (job === pcmJob) { pcm = buf.getChannelData(0); rate = buf.sampleRate; }
+    } catch {} // не вдалося: лишається ритмічна імітація
+  }
+  function fft() {
+    for (let i = 1, j = 0; i < N; i++) {
+      let bit = N >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+      if (i < j) { const a = re[i]; re[i] = re[j]; re[j] = a; const b = im[i]; im[i] = im[j]; im[j] = b; }
+    }
+    for (let len = 2; len <= N; len <<= 1) {
+      const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+      for (let i = 0; i < N; i += len) for (let k = 0, cr = 1, ci = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2, tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+      }
+    }
   }
   function targets() {
     const out = new Array(NB).fill(0);
-    if (an && realOK && sfx.state === 'running') {
-      an.getByteFrequencyData(fftData); let sum = 0;
-      for (let k = 0; k < NB; k++) { let s = 0, n = 0; for (let i = EDGES[k]; i < EDGES[k + 1] && i < fftData.length; i++) { s += fftData[i]; n++; } const v = n ? s / n : 0; sum += v; out[k] = Math.pow(v / 255, 1.25) * (1 + k * .012); }
-      if (sum === 0 && !audio.paused && audio.currentTime > .4) { if (++deadFrames > 90) realOK = false; } else deadFrames = 0;
+    if (pcm) {
+      const at = Math.floor(audio.currentTime * rate) - N / 2;
+      for (let i = 0; i < N; i++) { re[i] = (pcm[at + i] || 0) * WIN[i]; im[i] = 0; }
+      fft();
+      for (let i = 0; i < N / 2; i++) mags[i] = .75 * mags[i] + .25 * Math.hypot(re[i], im[i]) / N;
+      const byte = i => Math.max(0, Math.min(255, (20 * Math.log10(mags[i] || 1e-12) + 100) * 255 / 70));
+      for (let k = 0; k < NB; k++) { let s = 0, n = 0; for (let i = EDGES[k]; i < EDGES[k + 1] && i < N / 2; i++) { s += byte(i); n++; } out[k] = Math.pow((n ? s / n : 0) / 255, 1.25) * (1 + k * .012); }
       for (let p = 0; p < 2; p++) { const c = out.slice(); for (let k = 0; k < NB; k++) out[k] = (c[Math.max(0, k - 1)] + 2 * c[k] + c[Math.min(NB - 1, k + 1)]) / 4; } // вирівнюємо сусідні стовпчики
       return out;
     }
@@ -114,7 +131,7 @@
     document.querySelector('.clock').classList.remove('low'); document.querySelector('.timer').classList.remove('low');
     $('opts').innerHTML = '';
     r.options.forEach((o, i) => { const b = document.createElement('button'); b.className = 'opt'; b.textContent = o; b.onclick = () => answer(o, b); $('opts').appendChild(b); });
-    audio.src = r.audio; audio.currentTime = 0; eqOn(true);
+    audio.src = r.audio; audio.currentTime = 0; eqOn(true); loadSpectrum(r.audio);
     audio.play().catch(() => $('replay').classList.add('need'));
     fb = setTimeout(startClock, 6000); // якщо звук не стартував — відлік все одно піде
   }
